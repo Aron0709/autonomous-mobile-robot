@@ -244,7 +244,11 @@ def run_episode(world: World, cfg: SimConfig | None = None, seed: int | None = N
 
 def _drop_surprise(world: World, path: Path, idx: int, pose: NDArray[np.float64],
                    radius: float) -> bool:
-    """Place a 0.6 m box on the route 1.5-3 m ahead if the goal stays reachable."""
+    """Place a ~0.7 m box on the route 1.5-3 m ahead.
+
+    The box is only placed if the goal stays reachable with 0.15 m of spare
+    clearance (same rule as the maze generator), so the episode stays solvable.
+    """
     for ahead in range(15, 31, 3):
         j = idx + ahead
         if j >= len(path) - 5:
@@ -256,7 +260,8 @@ def _drop_surprise(world: World, path: Path, idx: int, pose: NDArray[np.float64]
             return False
         trial = copy.deepcopy(world)
         trial.add_box(float(cx), float(cy), 0.3)
-        if reachable(trial.occ, world.res, (float(pose[0]), float(pose[1])), world.goal, radius):
+        if reachable(trial.occ, world.res, (float(pose[0]), float(pose[1])), world.goal,
+                     radius + 0.15):
             world.occ[:] = trial.occ
             return True
     return False
