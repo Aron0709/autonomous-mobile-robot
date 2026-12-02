@@ -21,7 +21,7 @@ class Lidar:
     @property
     def angles(self) -> NDArray[np.float64]:
         """Beam angles in the robot frame."""
-        return np.linspace(-np.pi, np.pi, self.n_beams, endpoint=False)
+        return np.linspace(-np.pi, np.pi, self.n_beams, endpoint=False, dtype=np.float64)
 
     def cast(self, occ: BoolGrid, res: float, pose: NDArray[np.float64]) -> NDArray[np.float64]:
         """Exact (noise-free) ranges by grid traversal; ``max_range`` if nothing is hit.

@@ -120,7 +120,8 @@ def run_episode(world: World, cfg: SimConfig | None = None, seed: int | None = N
     robot = DiffDriveRobot(rng=np.random.default_rng(rng.integers(2**32)))
     lidar = Lidar(rng=np.random.default_rng(rng.integers(2**32)))
     ctrl = PurePursuit(v_max=robot.v_max * 0.85, w_max=robot.w_max * 0.9)
-    gmap = OccupancyGridMap(world.occ.shape, world.res)
+    rows, cols = world.occ.shape
+    gmap = OccupancyGridMap((rows, cols), world.res)
     goal = np.array(world.goal)
     t0 = time.perf_counter()
 
