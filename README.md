@@ -72,7 +72,7 @@ The filter is Monte-Carlo localization with 300 particles.
 
 The weighted-mean pose is fed to both the mapper and the controller, so the map is built from *estimated* poses. That makes this a simple single-map SLAM, not localization against a known map.
 
-**Status: implemented, but not benchmarked.** The PF passes an end-to-end test (`tests/test_episode.py`): on a 4×4 maze with 150 particles the robot reaches the goal with position RMSE below 0.2 m. A 20-map PF benchmark (`scripts/evaluate.py --localization pf`) was started but did not finish within my time budget on a heavily shared machine, so there are no PF numbers in the results table yet. v1 (ground-truth pose) is the version that is fully evaluated.
+**Status: implemented, but it does NOT work at full scale yet.** It passes the end-to-end test on a small 4×4 maze (150 particles, position RMSE < 0.2 m, goal reached). On the 20-map benchmark (full 8×8 mazes, seeds 1000–1019) it **reached the goal in 0/20 episodes**. The mean position RMSE was 2.66 m (median 2.61 m) and the occupied-cell precision of the resulting map was only 17 %. The filter drifts, the drifted pose smears walls into the map, the smeared map pulls the filter further off, and the planner ends up boxed in by phantom walls (hundreds of fallback re-plans per episode). This is the classic failure of localizing against a map built from your own estimates without loop closure. See *Next steps*. Raw data: [`results/pf.csv`](results/pf.csv).
 
 ## Results
 
@@ -82,6 +82,8 @@ All numbers below come from `scripts/evaluate.py` on **held-out seeds** (develop
 |---|---|---|---|---|---|---|---|---|
 | Ground-truth pose | 50 (seeds 1000–1049) | **50/50 (100 %)** | 1.35 · 1.44 · 1.89 | 73.0 s | 4/50 (155 contact events, 125 of them in one episode) | 98.4 % | 98.7 % | 80.9 % |
 | Ground-truth pose + surprise box dropped on route | 25 (seeds 1000–1024) | **25/25 (100 %)** | 1.36 · 1.50 · 2.00 | 74.6 s | 2/25 (3 contact events) | 98.0 % | 98.5 % | 82.6 % |
+
+| Particle-filter pose (stretch goal) | 20 (seeds 1000–1019) | **0/20 (0 %)** | n/a | n/a | 7/20 | 83.3 % | 17.4 % | n/a |
 
 \* *Map accuracy* is the fraction of cells the robot considers known ($|l| > 0.6$) whose occupied/free label matches ground truth. *Coverage* is the fraction of all grid cells that are known at the end. The robot drives to the goal and does not explore the whole maze. The median optimal path is 17.4 m and the median driven distance is 24.7 m. The length ratio above 1 is mostly the price of not knowing the maze in advance: with unknown space treated as free, the robot drives into dead ends it can only see from close up. Wall time per episode was ~26 s, but the machine was heavily shared during the runs (load average around 200). On an idle laptop an episode took 1–3 s.
 
@@ -100,6 +102,9 @@ These are real bugs from the development log, found on development seeds 0–19.
 4. **Boxes created bottlenecks only a perfect map could pass.** Seed 8 failed because a random box left a gap that fit the robot with about a centimetre to spare. One spurious occupied cell then closed it completely. That is a test of the generator, not of navigation. Boxes (and the mid-run surprise box) are now only accepted if a robot 0.15 m wider could still reach the goal. As a second line of defence, the planner falls back to a costmap built only from strongly supported cells ($l > 2$).
 5. **Surprise obstacle made an unsolvable episode.** The first version of the "drop a box on the route" scenario checked reachability with the bare robot radius, and seed 7 then spun in place until timeout. Now it uses the same clearance rule as fix 4.
 
+6. **Particle-filter SLAM diverges (not fixed).** See the localization section. It works on small mazes and fails on full-size ones. Things I would try next, in order: lower the motion-noise $\alpha$s and increase particles (the filter may be over-dispersing), only add cells to the map once the particle cloud is tight, and properly a Rao-Blackwellised filter (one map per particle) or scan matching plus a pose graph with loop closure.
+7. **The evaluation script crashed when no episode succeeded** (median of an empty array). Found on the PF run, and fixed by returning NaN for success-only statistics.
+
 ## Shortcuts and limitations (honest list)
 * The world is a 2-D grid. Walls are axis-aligned and one cell thick, and the lidar is a perfect ray caster plus Gaussian noise. There are no reflections, no motion blur from the scan and no dynamic agents apart from the one dropped box.
 * Collisions are checked against the ground-truth grid with a disc model. On contact the robot stops instead of bouncing.
@@ -116,7 +121,7 @@ pytest -q                                   # 13 tests, a few seconds
 python scripts/make_gif.py --seed 7 --surprise --out media/demo.gif
 python scripts/evaluate.py --n 50 --localization truth --out results/truth
 python scripts/evaluate.py --n 50 --localization truth --surprise --out results/truth_surprise
-python scripts/evaluate.py --n 20 --localization pf --out results/pf   # not yet run to completion
+python scripts/evaluate.py --n 20 --localization pf --out results/pf   # stretch goal: currently fails, see above
 ```
 
 Each evaluation writes a per-episode CSV and a JSON summary to `results/`.

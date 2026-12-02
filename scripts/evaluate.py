@@ -42,17 +42,20 @@ def summarise(rows: list[dict[str, object]]) -> dict[str, float]:
         return np.array([float(r[name]) for r in rows  # type: ignore[arg-type]
                          if (r["reached"] or not only_success)])
 
+    def stat(fn: object, a: np.ndarray) -> float:
+        return float(fn(a)) if len(a) else float("nan")  # type: ignore[operator]
+
     ok = col("reached").astype(bool)
     return {
         "episodes": len(rows),
         "goal_reached_rate": float(ok.mean()),
         "episodes_with_collision": int((col("collisions") > 0).sum()),
         "collisions_total": int(col("collisions").sum()),
-        "length_ratio_median": float(np.median(col("length_ratio", True))),
-        "length_ratio_mean": float(np.mean(col("length_ratio", True))),
-        "length_ratio_p90": float(np.percentile(col("length_ratio", True), 90)),
-        "time_to_goal_median_s": float(np.median(col("sim_time", True))),
-        "time_to_goal_mean_s": float(np.mean(col("sim_time", True))),
+        "length_ratio_median": stat(np.median, col("length_ratio", True)),
+        "length_ratio_mean": stat(np.mean, col("length_ratio", True)),
+        "length_ratio_p90": stat(lambda a: np.percentile(a, 90), col("length_ratio", True)),
+        "time_to_goal_median_s": stat(np.median, col("sim_time", True)),
+        "time_to_goal_mean_s": stat(np.mean, col("sim_time", True)),
         "map_accuracy_mean": float(np.mean(col("map_accuracy"))),
         "occ_precision_mean": float(np.mean(col("occ_precision"))),
         "map_coverage_mean": float(np.mean(col("map_coverage"))),
