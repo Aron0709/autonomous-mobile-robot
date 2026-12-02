@@ -1,0 +1,23 @@
+{
+  "localization": "truth",
+  "surprise": false,
+  "seeds": "1000..1049",
+  "episodes": 50,
+  "goal_reached_rate": 1.0,
+  "episodes_with_collision": 4,
+  "collisions_total": 155,
+  "length_ratio_median": 1.350505281952716,
+  "length_ratio_mean": 1.4373310946489763,
+  "length_ratio_p90": 1.8864250464313623,
+  "time_to_goal_median_s": 73.0,
+  "time_to_goal_mean_s": 78.646,
+  "map_accuracy_mean": 0.983849755065693,
+  "occ_precision_mean": 0.9867146264066037,
+  "map_coverage_mean": 0.8085938994579658,
+  "replans_mean": 23.76,
+  "fallback_episodes": 0,
+  "loc_rmse_mean_m": 0.0,
+  "loc_rmse_max_m": 0.0,
+  "loc_final_err_mean_m": 0.0,
+  "wall_time_per_episode_s": 25.942300319885835
+}
