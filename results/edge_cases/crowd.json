@@ -1,0 +1,257 @@
+[
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 32,
+    "planner": "static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 7,
+    "collisions_mean": 0.18,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 58.400000000000006,
+      "mean": 60.13,
+      "p90": 75.43
+    },
+    "freeze_time_mean": 24.8920000000001,
+    "freeze_fraction_mean": 0.4000547517627173
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 32,
+    "planner": "dwa_static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 3,
+    "collisions_mean": 0.06,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 48.85,
+      "mean": 49.73400000000001,
+      "p90": 59.660000000000004
+    },
+    "freeze_time_mean": 12.165999999999983,
+    "freeze_fraction_mean": 0.2393686763700683
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 32,
+    "planner": "dwa_cv",
+    "episodes": 50,
+    "reached": 48,
+    "episodes_with_collision": 5,
+    "collisions_mean": 0.1,
+    "robot_fault_collisions_mean": 0.08,
+    "time_to_goal": {
+      "median": 56.900000000000006,
+      "mean": 57.30416666666667,
+      "p90": 75.81000000000002
+    },
+    "freeze_time_mean": 3.7239999999999984,
+    "freeze_fraction_mean": 0.06348016135064008
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 24,
+    "planner": "static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 1,
+    "collisions_mean": 0.02,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 45.25,
+      "mean": 46.33200000000001,
+      "p90": 56.220000000000006
+    },
+    "freeze_time_mean": 14.219999999999995,
+    "freeze_fraction_mean": 0.2959283975486363
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 24,
+    "planner": "dwa_static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 42.1,
+      "mean": 42.59800000000001,
+      "p90": 52.35000000000001
+    },
+    "freeze_time_mean": 9.001999999999985,
+    "freeze_fraction_mean": 0.20942863803673412
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 24,
+    "planner": "dwa_cv",
+    "episodes": 50,
+    "reached": 49,
+    "episodes_with_collision": 1,
+    "collisions_mean": 0.02,
+    "robot_fault_collisions_mean": 0.02,
+    "time_to_goal": {
+      "median": 48.400000000000006,
+      "mean": 48.61224489795919,
+      "p90": 64.74000000000001
+    },
+    "freeze_time_mean": 3.1739999999999986,
+    "freeze_fraction_mean": 0.062271196639423126
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 16,
+    "planner": "static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 1,
+    "collisions_mean": 0.02,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 36.7,
+      "mean": 37.412,
+      "p90": 45.0
+    },
+    "freeze_time_mean": 9.049999999999986,
+    "freeze_fraction_mean": 0.23125299257341736
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 16,
+    "planner": "dwa_static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 36.9,
+      "mean": 38.78600000000001,
+      "p90": 47.900000000000006
+    },
+    "freeze_time_mean": 7.689999999999989,
+    "freeze_fraction_mean": 0.19529523108340588
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 16,
+    "planner": "dwa_cv",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 40.650000000000006,
+      "mean": 41.982,
+      "p90": 54.43000000000001
+    },
+    "freeze_time_mean": 3.247999999999998,
+    "freeze_fraction_mean": 0.07660470031279284
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 8,
+    "planner": "static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 27.75,
+      "mean": 28.818,
+      "p90": 34.150000000000006
+    },
+    "freeze_time_mean": 3.7159999999999984,
+    "freeze_fraction_mean": 0.12238688989427503
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 8,
+    "planner": "dwa_static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 33.5,
+      "mean": 34.354,
+      "p90": 39.67
+    },
+    "freeze_time_mean": 6.143999999999994,
+    "freeze_fraction_mean": 0.17580577882514498
+  },
+  {
+    "pedestrians_react_to_robot": true,
+    "n_peds": 8,
+    "planner": "dwa_cv",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 0,
+    "collisions_mean": 0.0,
+    "robot_fault_collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 36.7,
+      "mean": 37.054,
+      "p90": 44.77
+    },
+    "freeze_time_mean": 4.477999999999997,
+    "freeze_fraction_mean": 0.11900009781807094
+  },
+  {
+    "pedestrians_react_to_robot": false,
+    "n_peds": 16,
+    "planner": "static",
+    "episodes": 50,
+    "reached": 50,
+    "episodes_with_collision": 50,
+    "collisions_mean": 7.14,
+    "robot_fault_collisions_mean": 0.56,
+    "time_to_goal": {
+      "median": 42.0,
+      "mean": 42.16,
+      "p90": 50.36000000000001
+    },
+    "freeze_time_mean": 11.975999999999983,
+    "freeze_fraction_mean": 0.2722046010901278
+  },
+  {
+    "pedestrians_react_to_robot": false,
+    "n_peds": 16,
+    "planner": "dwa_static",
+    "episodes": 50,
+    "reached": 45,
+    "episodes_with_collision": 50,
+    "collisions_mean": 8.06,
+    "robot_fault_collisions_mean": 0.36,
+    "time_to_goal": {
+      "median": 50.300000000000004,
+      "mean": 54.55333333333333,
+      "p90": 76.16000000000001
+    },
+    "freeze_time_mean": 6.699999999999991,
+    "freeze_fraction_mean": 0.11523178215287162
+  },
+  {
+    "pedestrians_react_to_robot": false,
+    "n_peds": 16,
+    "planner": "dwa_cv",
+    "episodes": 50,
+    "reached": 48,
+    "episodes_with_collision": 47,
+    "collisions_mean": 4.74,
+    "robot_fault_collisions_mean": 1.2,
+    "time_to_goal": {
+      "median": 51.900000000000006,
+      "mean": 53.51250000000001,
+      "p90": 76.50000000000001
+    },
+    "freeze_time_mean": 3.491999999999998,
+    "freeze_fraction_mean": 0.0636694183114895
+  }
+]

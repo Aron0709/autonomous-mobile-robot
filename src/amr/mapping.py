@@ -55,6 +55,16 @@ class OccupancyGridMap:
     def update(self, pose: NDArray[np.float64], angles: NDArray[np.float64],
                ranges: NDArray[np.float64], max_range: float) -> None:
         """Integrate one scan taken from ``pose`` (x, y, theta)."""
+        free_idx, occ_idx = self.beam_cells(pose, angles, ranges, max_range)
+        flat = self.logodds.reshape(-1)
+        flat[free_idx] += self.l_free
+        flat[occ_idx] += self.l_occ
+        np.clip(self.logodds, self.l_min, self.l_max, out=self.logodds)
+
+    def beam_cells(self, pose: NDArray[np.float64], angles: NDArray[np.float64],
+                   ranges: NDArray[np.float64], max_range: float
+                   ) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
+        """Flat indices of the cells a scan observes as free and as occupied."""
         x, y, th = pose
         h, w = self.shape
         a = angles + th
@@ -81,7 +91,4 @@ class OccupancyGridMap:
         ok = (oi >= 0) & (oi < h) & (oj >= 0) & (oj < w)
         occ_idx = np.unique(oi[ok] * w + oj[ok])
         free_idx = np.setdiff1d(free_idx, occ_idx, assume_unique=True)
-        flat = self.logodds.reshape(-1)
-        flat[free_idx] += self.l_free
-        flat[occ_idx] += self.l_occ
-        np.clip(self.logodds, self.l_min, self.l_max, out=self.logodds)
+        return free_idx.astype(np.int64), occ_idx.astype(np.int64)

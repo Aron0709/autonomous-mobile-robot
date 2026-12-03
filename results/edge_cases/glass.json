@@ -1,0 +1,122 @@
+[
+  {
+    "glass": true,
+    "method": "baseline",
+    "episodes": 100,
+    "reached": 8,
+    "episodes_with_collision": 93,
+    "episodes_with_glass_collision": 93,
+    "collisions_mean": 95.89,
+    "time_to_goal": {
+      "median": 20.5,
+      "mean": 30.1,
+      "p90": 46.20999999999999
+    },
+    "length_ratio": {
+      "median": 1.0142668772968988,
+      "mean": 1.194188025925617,
+      "p90": 1.4733277718085094
+    },
+    "false_glass_cells_mean": 0.0
+  },
+  {
+    "glass": true,
+    "method": "inconsistency",
+    "episodes": 100,
+    "reached": 11,
+    "episodes_with_collision": 94,
+    "episodes_with_glass_collision": 94,
+    "collisions_mean": 95.7,
+    "time_to_goal": {
+      "median": 22.1,
+      "mean": 30.145454545454548,
+      "p90": 36.5
+    },
+    "length_ratio": {
+      "median": 1.0181936879733327,
+      "mean": 1.2265066325247689,
+      "p90": 1.363998816716647
+    },
+    "false_glass_cells_mean": 0.0
+  },
+  {
+    "glass": true,
+    "method": "sonar",
+    "episodes": 100,
+    "reached": 100,
+    "episodes_with_collision": 0,
+    "episodes_with_glass_collision": 0,
+    "collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 34.6,
+      "mean": 34.808,
+      "p90": 46.96000000000001
+    },
+    "length_ratio": {
+      "median": 1.2173358180635847,
+      "mean": 1.3007023921769743,
+      "p90": 1.7383879012262322
+    },
+    "false_glass_cells_mean": 35.74
+  },
+  {
+    "glass": true,
+    "method": "glass_aware",
+    "episodes": 100,
+    "reached": 100,
+    "episodes_with_collision": 0,
+    "episodes_with_glass_collision": 0,
+    "collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 34.2,
+      "mean": 33.382999999999996,
+      "p90": 43.61
+    },
+    "length_ratio": {
+      "median": 1.2014704906566633,
+      "mean": 1.2873611793933621,
+      "p90": 1.6176042406880922
+    },
+    "false_glass_cells_mean": 36.44
+  },
+  {
+    "glass": false,
+    "method": "baseline",
+    "episodes": 100,
+    "reached": 100,
+    "episodes_with_collision": 0,
+    "episodes_with_glass_collision": 0,
+    "collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 18.0,
+      "mean": 18.453999999999997,
+      "p90": 20.410000000000004
+    },
+    "length_ratio": {
+      "median": 0.9922002276255764,
+      "mean": 0.9940041724540065,
+      "p90": 1.0127762020771225
+    },
+    "false_glass_cells_mean": 0.0
+  },
+  {
+    "glass": false,
+    "method": "glass_aware",
+    "episodes": 100,
+    "reached": 100,
+    "episodes_with_collision": 0,
+    "episodes_with_glass_collision": 0,
+    "collisions_mean": 0.0,
+    "time_to_goal": {
+      "median": 18.400000000000002,
+      "mean": 18.648999999999997,
+      "p90": 20.610000000000003
+    },
+    "length_ratio": {
+      "median": 0.9936406150304802,
+      "mean": 0.9966923366202907,
+      "p90": 1.016737360130222
+    },
+    "false_glass_cells_mean": 0.04
+  }
+]

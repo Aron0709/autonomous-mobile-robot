@@ -23,6 +23,9 @@ jobs:
       - name: Lint
         run: ruff check src tests scripts
       - name: Type-check
+        # numpy stubs differ between the versions pip resolves on 3.10 and 3.12;
+        # type-check once, on the newest Python
+        if: matrix.python-version == '3.12'
         run: mypy src
       - name: Test
         run: pytest -q
