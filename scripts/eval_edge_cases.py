@@ -31,6 +31,8 @@ from amr.kidnap import run_kidnap_episode  # noqa: E402
 from amr.world import make_maze  # noqa: E402
 
 OUT = Path("results/edge_cases")
+KIDNAP_METHODS = ("mcl", "mcl_uniform", "augmented", "multi_hypothesis")
+CROWD_PLANNERS = ("static", "dwa_static", "dwa_cv", "dwa_tuned", "orca")
 SKIP = {"frames", "errors"}
 
 
@@ -52,9 +54,12 @@ def crowd_job(a: tuple[int, str, int, float]) -> dict[str, Any]:
     return row
 
 
-def kidnap_job(a: tuple[int, str]) -> dict[str, Any]:
-    seed, method = a
-    return _row(run_kidnap_episode(make_maze(seed), method))  # type: ignore[arg-type]
+def kidnap_job(a: tuple[int, str, bool]) -> dict[str, Any]:
+    seed, method, free_targets = a
+    row = _row(run_kidnap_episode(make_maze(seed), method,  # type: ignore[arg-type]
+                                  free_targets=free_targets))
+    row["harness"] = "fixed" if free_targets else "round1"
+    return row
 
 
 def _f(x: Any) -> float:
@@ -94,7 +99,7 @@ def summarise_crowd(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     keys = sorted({(r["ped_robot_gain"], r["n_peds"]) for r in rows}, reverse=True)
     for gain, n in keys:
-        for p in ("static", "dwa_static", "dwa_cv"):
+        for p in CROWD_PLANNERS:
             R = [r for r in rows if r["planner"] == p and r["n_peds"] == n
                  and r["ped_robot_gain"] == gain]
             if not R:
@@ -108,6 +113,8 @@ def summarise_crowd(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "robot_fault_collisions_mean":
                     float(np.mean([r["collisions_moving"] for r in R])),
                 "time_to_goal": _stats([r["sim_time"] for r in ok]),
+                "min_clearance_mean": float(np.mean([r["min_clearance"] for r in R])),
+                "min_clearance_min": float(np.min([r["min_clearance"] for r in R])),
                 "freeze_time_mean": float(np.mean([r["freeze_time"] for r in R])),
                 "freeze_fraction_mean":
                     float(np.mean([r["freeze_time"] / max(r["sim_time"], 0.1) for r in R])),
@@ -117,12 +124,20 @@ def summarise_crowd(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def summarise_kidnap(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
-    for m in ("mcl", "mcl_uniform", "augmented"):
+    for m in KIDNAP_METHODS:
         R = [r for r in rows if r["method"] == m]
         if not R:
             continue
         out.append({
-            "method": m, "episodes": len(R), "recovered": sum(r["recovered"] for r in R),
+            "method": m, "harness": R[0]["harness"], "episodes": len(R),
+            "recovered": sum(r["recovered"] for r in R),
+            "localized_at_end": sum(r["localized_at_end"] for r in R),
+            "wrong_convergence": sum(r["wrong_convergence"] for r in R),
+            "confidently_wrong_time_mean":
+                float(np.mean([r["confidently_wrong_time"] for r in R])),
+            "episodes_confidently_wrong_over_5s":
+                sum(float(r["confidently_wrong_time"]) > 5.0 for r in R),
+            "kidnapped_into_wall": sum(r["kidnapped_into_wall"] for r in R),
             "recovery_time": _stats([_f(r["recovery_time"]) for r in R]),
             "pre_kidnap_rmse": _stats([r["pre_kidnap_rmse"] for r in R]),
             "episodes_with_injection_before_kidnap":
@@ -130,6 +145,27 @@ def summarise_kidnap(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "final_error": _stats([r["final_error"] for r in R]),
         })
     return out
+
+
+def resummarise_kidnap(name: str) -> None:
+    """Rebuild ``<name>.json`` from ``<name>.csv`` (after adding a summary metric)."""
+    conv = {"recovered": _bool, "localized_at_end": _bool, "wrong_convergence": _bool,
+            "kidnapped_into_wall": _bool, "injected_before_kidnap": int}
+    with open(OUT / f"{name}.csv") as f:
+        rows: list[dict[str, Any]] = []
+        for r in csv.DictReader(f):
+            row: dict[str, Any] = dict(r)
+            for k, fn in conv.items():
+                row[k] = fn(r[k])
+            for k in ("recovery_time", "pre_kidnap_rmse", "final_error",
+                      "confidently_wrong_time"):
+                row[k] = float(r[k])
+            rows.append(row)
+    (OUT / f"{name}.json").write_text(json.dumps(summarise_kidnap(rows), indent=2))
+
+
+def _bool(x: str) -> bool:
+    return x == "True"
 
 
 def run(name: str, job: Callable[[Any], dict[str, Any]], jobs: list[Any],
@@ -153,6 +189,9 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=50)
     ap.add_argument("--seed0", type=int, default=1000)
     ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--harness", default="fixed", choices=["fixed", "round1"],
+                    help="kidnap: 'round1' reproduces the round-1 bug (targets inside walls)")
+    ap.add_argument("--name", default=None, help="output file stem (default: the case name)")
     a = ap.parse_args()
     seeds = range(a.seed0, a.seed0 + a.n)
     if a.case == "glass":
@@ -162,13 +201,13 @@ def main() -> None:
         run("glass", glass_job, jobs, summarise_glass, a.workers)
     elif a.case == "crowd":
         jobs = [(s, p, n, 5.0) for n in (8, 16, 24, 32) for s in seeds
-                for p in ("static", "dwa_static", "dwa_cv")]
-        jobs += [(s, p, n, 0.0) for n in (16,) for s in seeds
-                 for p in ("static", "dwa_static", "dwa_cv")]
-        run("crowd", crowd_job, jobs, summarise_crowd, a.workers)
+                for p in CROWD_PLANNERS]
+        jobs += [(s, p, n, 0.0) for n in (16,) for s in seeds for p in CROWD_PLANNERS]
+        run(a.name or "crowd", crowd_job, jobs, summarise_crowd, a.workers)
     else:
-        jobs = [(s, m) for s in seeds for m in ("mcl", "mcl_uniform", "augmented")]
-        run("kidnap", kidnap_job, jobs, summarise_kidnap, a.workers)
+        free = a.harness == "fixed"
+        jobs = [(s, m, free) for s in seeds for m in KIDNAP_METHODS]
+        run(a.name or "kidnap", kidnap_job, jobs, summarise_kidnap, a.workers)
 
 
 if __name__ == "__main__":

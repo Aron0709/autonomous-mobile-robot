@@ -29,18 +29,19 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
 from amr.control import PurePursuit
 from amr.grid import BoolGrid, distance_field
+from amr.orca import ORCA
 from amr.planning import Costmap, Path, astar, plan, resample
 from amr.robot import DiffDriveRobot
 from amr.sim import disc_collides
 
-CrowdPlanner = Literal["static", "dwa_static", "dwa_cv"]
+CrowdPlanner = Literal["static", "dwa_static", "dwa_cv", "dwa_tuned", "orca"]
 PED_RADIUS = 0.25
 F64 = NDArray[np.float64]
 
@@ -198,6 +199,12 @@ class DWA:
     w_speed: float = 0.8
     w_ped: float = 0.15
     w_ttc: float = 1.0
+    # round-2 knobs (defaults reproduce the round-1 ``dwa_cv``)
+    ped_horizon: float = np.inf  # people are only scored up to this look-ahead time
+    ped_scale: float = 0.4  # length scale of the exp(-clearance / scale) people cost
+    social_front: float = 0.0  # extra clearance demanded in front of a walking person [m]
+    lookahead: float = 1.5  # distance of the target point along the global path [m]
+    progress_cost: bool = False  # score the closest approach to the target, not the end point
 
     def command(self, state: F64, v0: float, w0: float, target: F64, ped_pos: F64,
                 ped_vel: F64, static_dist: F64, res: float, robot_radius: float,
@@ -223,20 +230,46 @@ class DWA:
         ix = np.clip((x / res).astype(np.int64), 0, w - 1)
         hits_static = (static_dist[iy, ix] < robot_radius + 0.05).any(axis=1)
         # people (S, T, P)
+        clr_cost = np.full(x.shape, 10.0)
         if len(ped_pos):
             px = ped_pos[None, None, :, 0] + ped_vel[None, None, :, 0] * ts[None, :, None]
             py = ped_pos[None, None, :, 1] + ped_vel[None, None, :, 1] * ts[None, :, None]
-            clr = np.hypot(x[:, :, None] - px, y[:, :, None] - py) - robot_radius - PED_RADIUS
+            dx_, dy_ = x[:, :, None] - px, y[:, :, None] - py
+            dist_ = np.hypot(dx_, dy_)
+            clr = dist_ - robot_radius - PED_RADIUS
             clr_min = clr.min(axis=2)  # (S, T)
+            if self.social_front > 0.0:
+                # anisotropic personal space: being in front of a walking person costs more
+                sp = np.hypot(ped_vel[:, 0], ped_vel[:, 1])
+                ux = ped_vel[:, 0] / np.maximum(sp, 1e-6)
+                uy = ped_vel[:, 1] / np.maximum(sp, 1e-6)
+                front = np.clip((dx_ * ux + dy_ * uy) / np.maximum(dist_, 1e-6), 0.0, 1.0)
+                clr_cost = (clr - self.social_front * front * np.minimum(sp, 1.0)).min(axis=2)
+            else:
+                clr_cost = clr_min
         else:
             clr_min = np.full(x.shape, 10.0)
+        far = ts > self.ped_horizon
+        clr_min = np.where(far[None, :], 10.0, clr_min)
+        clr_cost = np.where(far[None, :], 10.0, clr_cost)
         contact = clr_min < self.margin
         first = np.where(contact.any(axis=1), ts[np.argmax(contact, axis=1)], np.inf)
         ok = ~hits_static & (first > self.min_ttc)
-        end_d = np.hypot(x[:, -1] - target[0], y[:, -1] - target[1])
-        head = np.abs(wrap_vec(np.arctan2(target[1] - y[:, -1], target[0] - x[:, -1]) - th[:, -1]))
+        if self.progress_cost:
+            # closest approach: overshooting the target (e.g. the goal) is not penalised
+            end_d = np.hypot(x - target[0], y - target[1]).min(axis=1)
+        else:
+            end_d = np.hypot(x[:, -1] - target[0], y[:, -1] - target[1])
+        if self.progress_cost:
+            # heading error w.r.t. the bearing of the target from the current pose, which
+            # stays well defined when a rollout passes through the target
+            bearing = np.arctan2(target[1] - state[1], target[0] - state[0])
+            head = np.abs(wrap_vec(bearing - th[:, -1]))
+        else:
+            head = np.abs(wrap_vec(np.arctan2(target[1] - y[:, -1], target[0] - x[:, -1])
+                                   - th[:, -1]))
         J = (self.w_goal * end_d + self.w_head * head + self.w_speed * (self.v_max - V)
-             + self.w_ped * np.exp(-np.maximum(clr_min, 0.0) / 0.4).sum(axis=1)
+             + self.w_ped * np.exp(-np.maximum(clr_cost, 0.0) / self.ped_scale).sum(axis=1)
              + self.w_ttc / np.minimum(first, 1e3))
         if ok.any():
             k = int(np.argmin(np.where(ok, J, np.inf)))
@@ -244,6 +277,21 @@ class DWA:
             score = np.where(hits_static, -np.inf, first + 0.01 * clr_min.min(axis=1))
             k = int(np.argmax(score))
         return float(V[k]), float(Wg[k])
+
+
+def tuned_dwa(v_max: float = 0.55, w_max: float = 1.8) -> DWA:
+    """Round-2 predictive DWA (tuned on dev seeds 0-19, see README)."""
+    return DWA(v_max=v_max, w_max=w_max, **TUNED_DWA)
+
+
+def tuned_orca(v_max: float = 0.55, w_max: float = 1.8) -> ORCA:
+    return ORCA(v_max=v_max, w_max=w_max, **TUNED_ORCA)
+
+
+# Chosen on dev seeds 0-19 (16 and 32 people); see README "What failed" for the sweep.
+TUNED_DWA: dict[str, Any] = {"progress_cost": True, "lookahead": 3.0, "w_ped": 0.1,
+                             "min_ttc": 0.5}
+TUNED_ORCA: dict[str, Any] = {"responsibility": 0.7, "time_horizon": 2.5}
 
 
 def wrap_vec(a: F64) -> F64:
@@ -292,7 +340,8 @@ def _stamp_peds(occ: BoolGrid, res: float, peds: F64, radius: float) -> BoolGrid
 def run_crowd_episode(world: CrowdWorld, planner: CrowdPlanner = "dwa_cv",
                       max_time: float = 90.0, dt: float = 0.1, record_every: int = 0,
                       goal_tol: float = 0.3, sense_range: float = 6.0,
-                      ped_robot_gain: float = 5.0, dwa: DWA | None = None) -> CrowdResult:
+                      ped_robot_gain: float = 5.0, dwa: DWA | None = None,
+                      orca: ORCA | None = None) -> CrowdResult:
     t0 = time.perf_counter()
     rng = np.random.default_rng(world.seed + 30_000)
     robot = DiffDriveRobot(rng=np.random.default_rng(rng.integers(2**32)))
@@ -311,7 +360,10 @@ def run_crowd_episode(world: CrowdWorld, planner: CrowdPlanner = "dwa_cv",
     gpath = astar(static_cm, world.start[:2], world.goal)
     assert gpath is not None
     gpath = resample(gpath, 0.1)
-    dwa = dwa or DWA(v_max=robot.v_max * 0.9, w_max=robot.w_max * 0.9)
+    if dwa is None:
+        dwa = (tuned_dwa if planner == "dwa_tuned" else DWA)(v_max=robot.v_max * 0.9,
+                                                             w_max=robot.w_max * 0.9)
+    orca = orca or tuned_orca(v_max=robot.v_max * 0.9, w_max=robot.w_max * 0.9)
     ctrl = PurePursuit(v_max=robot.v_max * 0.85, w_max=robot.w_max * 0.9)
     pose = np.array(world.start, dtype=np.float64)
     goal = np.array(world.goal)
@@ -353,10 +405,16 @@ def run_crowd_episode(world: CrowdWorld, planner: CrowdPlanner = "dwa_cv",
                     bearing = np.abs(wrap_vec(np.arctan2(d[:, 1], d[:, 0]) - pose[2]))
                     if ((dist < 0.6) & (bearing < np.deg2rad(60))).any():
                         v = 0.0  # safety stop
-        else:
+        elif planner == "orca":
             i = int(np.argmin(np.linalg.norm(gpath - pose[:2], axis=1)))
             target = gpath[min(i + 15, len(gpath) - 1)]
-            vel = pvel if planner == "dwa_cv" else np.zeros_like(pvel)
+            v, w = orca.command(pose, v_prev, target, ppos, pvel, static_dist, res,
+                                robot.radius, PED_RADIUS, dt)
+            path = gpath
+        else:
+            i = int(np.argmin(np.linalg.norm(gpath - pose[:2], axis=1)))
+            target = gpath[min(i + int(round(dwa.lookahead / 0.1)), len(gpath) - 1)]
+            vel = np.zeros_like(pvel) if planner == "dwa_static" else pvel
             v, w = dwa.command(pose, v_prev, w_prev, target, ppos, vel, static_dist, res,
                                robot.radius, dt)
             path = gpath

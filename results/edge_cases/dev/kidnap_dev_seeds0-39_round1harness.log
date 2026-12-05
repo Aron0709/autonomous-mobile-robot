@@ -1,0 +1,4 @@
+augmented            rec=35/40 med=5.9 wrong=5 cwt=8.4 end_ok=35 rmse=0.037 wall=6.1
+   fails: [(15, 4.36, True), (19, 1.5, True), (33, 9.34, True), (34, 1.5, True), (35, 1.5, True)]
+mh default           rec=37/40 med=1.8 wrong=3 cwt=3.0 end_ok=37 rmse=0.037 wall=7.4
+   fails: [(19, 3.16, True), (33, 9.34, True), (34, 1.5, True)]

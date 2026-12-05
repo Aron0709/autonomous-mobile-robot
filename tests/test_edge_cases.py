@@ -136,7 +136,8 @@ def test_crowd_episode_dwa_cv_reaches_goal() -> None:
 
 def test_augmented_mcl_recovers_from_kidnapping_and_plain_mcl_does_not() -> None:
     world = make_maze(2, n_cells=4)
-    kw = dict(n_particles=500, kidnap_at=10.0, after=30.0, n_cells=4)
+    # round-1 harness (kidnap targets not checked for walls), kept as a regression test
+    kw = dict(n_particles=500, kidnap_at=10.0, after=30.0, n_cells=4, free_targets=False)
     plain = run_kidnap_episode(world, "mcl", **kw)  # type: ignore[arg-type]
     aug = run_kidnap_episode(world, "augmented", **kw)  # type: ignore[arg-type]
     assert plain.pre_kidnap_rmse < 0.1 and aug.pre_kidnap_rmse < 0.1

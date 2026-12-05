@@ -60,12 +60,19 @@ def glass_gif(seed: int, out: str, max_frames: int = 100) -> None:
     save_gif(frames, out)
 
 
-def crowd_gif(seed: int, out: str, n_peds: int = 24, max_frames: int = 130) -> None:
+CROWD_TITLES = {"static": "BASELINE: people = static obstacles (A* + stop)",
+                "dwa_static": "BASELINE: DWA, people static",
+                "dwa_cv": "ROUND 1: DWA + constant-velocity prediction",
+                "dwa_tuned": "ROUND 2: tuned predictive DWA",
+                "orca": "ROUND 2: ORCA velocity obstacles"}
+
+
+def crowd_gif(seed: int, out: str, n_peds: int = 24, max_frames: int = 130,
+              planners: tuple[str, str] = ("static", "dwa_cv")) -> None:
     world = make_crowd_world(seed, n_peds)
     runs = {p: run_crowd_episode(world, p, record_every=5)  # type: ignore[arg-type]
-            for p in ("static", "dwa_cv")}
-    titles = {"static": "BASELINE: people = static obstacles (A* + stop)",
-              "dwa_cv": "FIX: DWA + constant-velocity prediction"}
+            for p in planners}
+    titles = CROWD_TITLES
     n = min(max_frames, max(len(r.frames) for r in runs.values()))
     panels: dict[str, list[U8]] = {}
     for p, r in runs.items():
@@ -85,21 +92,27 @@ def crowd_gif(seed: int, out: str, n_peds: int = 24, max_frames: int = 130) -> N
                 frozen += 0.5
             prev = f.pose
             alert = "GOAL REACHED" if done and r.reached else ("" if moving else "FROZEN")
+            t_show = min(f.t, r.frames[-1].t)
             imgs.append(ren.render(Overlay(path=f.path, goal=world.goal), titles[p],
-                                   f"t = {f.t:5.1f} s   frozen: {frozen:4.1f} s", alert))
+                                   f"t = {t_show:5.1f} s   frozen: {frozen:4.1f} s", alert))
         ren.close()
         panels[p] = imgs
     frames = [np.concatenate([a, b], axis=1)
-              for a, b in zip(panels["static"], panels["dwa_cv"], strict=True)]
+              for a, b in zip(panels[planners[0]], panels[planners[1]], strict=True)]
     save_gif(frames, out)
 
 
-def kidnap_gif(seed: int, out: str, t_from: float = 14.0, t_to: float = 50.0) -> None:
+KIDNAP_TITLES = {"mcl": "BASELINE: standard MCL (magenta = estimate)",
+                 "augmented": "ROUND 1: augmented MCL (w_slow / w_fast injection)",
+                 "multi_hypothesis": "ROUND 2: multi-hypothesis relocalisation"}
+
+
+def kidnap_gif(seed: int, out: str, t_from: float = 14.0, t_to: float = 50.0,
+               methods: tuple[str, str] = ("mcl", "augmented")) -> None:
     world = make_maze(seed)
     runs = {m: run_kidnap_episode(world, m, record_every=5, after=t_to - 20.0)  # type: ignore[arg-type]
-            for m in ("mcl", "augmented")}
-    titles = {"mcl": "BASELINE: standard MCL (magenta = estimate)",
-              "augmented": "FIX: augmented MCL (w_slow / w_fast injection)"}
+            for m in methods}
+    titles = KIDNAP_TITLES
     panels: dict[str, list[U8]] = {}
     for m, r in runs.items():
         mj = MjWorld.from_grid(world.occ, world.res)
@@ -119,7 +132,7 @@ def kidnap_gif(seed: int, out: str, t_from: float = 14.0, t_to: float = 50.0) ->
         panels[m] = imgs
     n = min(len(v) for v in panels.values())
     frames = [np.concatenate([a, b], axis=1)
-              for a, b in zip(panels["mcl"][:n], panels["augmented"][:n], strict=True)]
+              for a, b in zip(panels[methods[0]][:n], panels[methods[1]][:n], strict=True)]
     save_gif(frames, out)
 
 
@@ -128,9 +141,21 @@ def main() -> None:
     ap.add_argument("case", choices=["glass", "crowd", "kidnap"])
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--round2", action="store_true",
+                    help="crowd: round-1 dwa_cv vs ORCA; kidnap: augmented vs multi-hypothesis")
+    ap.add_argument("--peds", type=int, default=24)
+    ap.add_argument("--t-to", type=float, default=50.0, help="kidnap: last time shown")
     a = ap.parse_args()
-    out = a.out or os.path.join("media", f"{a.case}_mujoco.gif")
-    {"glass": glass_gif, "crowd": crowd_gif, "kidnap": kidnap_gif}[a.case](a.seed, out)
+    suffix = "_round2" if a.round2 else "_mujoco"
+    out = a.out or os.path.join("media", f"{a.case}{suffix}.gif")
+    if a.case == "glass":
+        glass_gif(a.seed, out)
+    elif a.case == "crowd":
+        crowd_gif(a.seed, out, n_peds=a.peds,
+                  planners=("dwa_cv", "orca") if a.round2 else ("static", "dwa_cv"))
+    else:
+        kidnap_gif(a.seed, out, t_to=a.t_to,
+                   methods=("augmented", "multi_hypothesis") if a.round2 else ("mcl", "augmented"))
     print("wrote", out, os.path.getsize(out) // 1024, "KiB")
 
 

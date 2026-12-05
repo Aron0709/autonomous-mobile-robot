@@ -1,0 +1,110 @@
+[
+  {
+    "method": "mcl",
+    "harness": "round1",
+    "episodes": 50,
+    "recovered": 0,
+    "localized_at_end": 0,
+    "wrong_convergence": 45,
+    "confidently_wrong_time_mean": 57.62,
+    "episodes_confidently_wrong_over_5s": 50,
+    "kidnapped_into_wall": 4,
+    "recovery_time": {
+      "median": NaN,
+      "mean": NaN,
+      "p90": NaN
+    },
+    "pre_kidnap_rmse": {
+      "median": 0.035202957202175145,
+      "mean": 0.03590040449082752,
+      "p90": 0.04180468916307195
+    },
+    "episodes_with_injection_before_kidnap": 0,
+    "final_error": {
+      "median": 6.308024963459029,
+      "mean": 7.087683232813156,
+      "p90": 11.613142791371773
+    }
+  },
+  {
+    "method": "mcl_uniform",
+    "harness": "round1",
+    "episodes": 50,
+    "recovered": 35,
+    "localized_at_end": 35,
+    "wrong_convergence": 15,
+    "confidently_wrong_time_mean": 32.26,
+    "episodes_confidently_wrong_over_5s": 40,
+    "kidnapped_into_wall": 4,
+    "recovery_time": {
+      "median": 21.200000000000003,
+      "mean": 21.27714285714286,
+      "p90": 49.92000000000001
+    },
+    "pre_kidnap_rmse": {
+      "median": 0.21171490967439785,
+      "mean": 0.20637925449564082,
+      "p90": 0.22905709310452402
+    },
+    "episodes_with_injection_before_kidnap": 50,
+    "final_error": {
+      "median": 0.18955033271334476,
+      "mean": 1.3101359783250655,
+      "p90": 4.647221179722471
+    }
+  },
+  {
+    "method": "augmented",
+    "harness": "round1",
+    "episodes": 50,
+    "recovered": 43,
+    "localized_at_end": 46,
+    "wrong_convergence": 2,
+    "confidently_wrong_time_mean": 9.182000000000002,
+    "episodes_confidently_wrong_over_5s": 18,
+    "kidnapped_into_wall": 4,
+    "recovery_time": {
+      "median": 7.1000000000000005,
+      "mean": 11.918604651162791,
+      "p90": 21.240000000000002
+    },
+    "pre_kidnap_rmse": {
+      "median": 0.035202957202175145,
+      "mean": 0.03598059124804191,
+      "p90": 0.0420618001629422
+    },
+    "episodes_with_injection_before_kidnap": 14,
+    "final_error": {
+      "median": 0.03771398367673383,
+      "mean": 0.35595653392751264,
+      "p90": 0.15844707657254806
+    }
+  },
+  {
+    "method": "multi_hypothesis",
+    "harness": "round1",
+    "episodes": 50,
+    "recovered": 48,
+    "localized_at_end": 48,
+    "wrong_convergence": 1,
+    "confidently_wrong_time_mean": 0.8260000000000001,
+    "episodes_confidently_wrong_over_5s": 1,
+    "kidnapped_into_wall": 4,
+    "recovery_time": {
+      "median": 2.45,
+      "mean": 3.6145833333333335,
+      "p90": 7.730000000000005
+    },
+    "pre_kidnap_rmse": {
+      "median": 0.035202957202175145,
+      "mean": 0.03598059124804191,
+      "p90": 0.0420618001629422
+    },
+    "episodes_with_injection_before_kidnap": 14,
+    "final_error": {
+      "median": 0.03848295555359209,
+      "mean": 0.29536333834592565,
+      "p90": 0.12144029146841351
+    }
+  }
+]

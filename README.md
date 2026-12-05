@@ -6,7 +6,7 @@
 
 *Left: ground-truth maze, simulated lidar rays (yellow) and hits (red). Right: what the robot actually knows. That is the log-odds occupancy grid (white = free, black = occupied, grey = unknown), the current A\* plan (orange) and the driven trajectory (blue). Halfway through this run a 0.7 m box is dropped onto the planned route (the large square near the top right), and the robot re-plans around it. Seed 7, 58.2 s of simulated time, 20.96 m driven vs 19.30 m optimal (the optimal length is computed on the map before the box was added).*
 
-**Edge cases (MuJoCo 3-D):** [glass walls invisible to lidar, crowds and the freezing robot problem, and the kidnapped robot](#edge-cases-in-3-d-mujoco-glass-walls-crowds-kidnapping). Each one gets a baseline-vs-fix GIF and a held-out multi-seed benchmark.
+**Edge cases (MuJoCo 3-D):** [glass walls invisible to lidar, crowds and the freezing robot problem, and the kidnapped robot](#edge-cases-in-3-d-mujoco-glass-walls-crowds-kidnapping). Each one gets a baseline-vs-fix GIF and a held-out multi-seed benchmark. **[Round 2](#round-2-fixing-the-weak-results)** makes the robot 41–44 % faster through crowds (ORCA) and recovers 50/50 kidnappings with no wrong convergence (multi-hypothesis relocalisation). Watch any scenario live in MuJoCo with `mjpython scripts/view.py`.
 
 ## Architecture
 
@@ -166,7 +166,7 @@ The 7 baseline episodes that reached the goal without a collision are worlds whe
 
 **What this shows, honestly:**
 * **Freezing is solved.** With prediction, frozen time stays at 3–4 s per episode at every density. Treating people as static obstacles freezes for 14 s at 24 people and 25 s at 32 (40 % of the episode).
-* **Time to goal is *not* better.** With cooperative pedestrians, `dwa_cv` keeps moving but takes wider, more cautious detours. Its median time to goal is higher than `dwa_static` at every density, and higher than the static stack at 8–24 people (it is only slightly faster at 32). It also failed to reach the goal in 3 of 200 cooperative episodes, where the other two planners reached it every time. I tried a shorter prediction horizon for people and different speed and clearance weights on the dev seeds, and none of them changed this beyond noise (see *What failed*).
+* **Time to goal is *not* better** (fixed in [round 2](#crowds-faster-to-the-goal-not-just-less-frozen): ORCA is 41–44 % faster than the DWA baseline). With cooperative pedestrians, `dwa_cv` keeps moving but takes wider, more cautious detours. Its median time to goal is higher than `dwa_static` at every density, and higher than the static stack at 8–24 people (it is only slightly faster at 32). It also failed to reach the goal in 3 of 200 cooperative episodes, where the other two planners reached it every time. I tried a shorter prediction horizon for people and different speed and clearance weights on the dev seeds, and none of them changed this beyond noise (see *What failed*).
 * **With oblivious pedestrians nobody is safe.** People who walk faster than the robot and ignore it will walk into it. Prediction cuts total contacts by a third (4.7 vs 7.1–8.1 per episode). But the robot is at fault more often (1.2 vs 0.4–0.6), because it keeps driving where the others stop. Stopping is not safe either: for the static baseline only 0.56 of its 7.1 contacts per episode were the robot driving towards someone. The rest were people walking into it.
 
 ### 3. Kidnapped robot
@@ -187,7 +187,7 @@ The 7 baseline episodes that reached the goal without a collision are worlds whe
 | MCL + always 5 % random particles | 35/50 | 21.2 s (21.3, 49.9) | 0.212 m | 50 |
 | **Augmented MCL** | **43/50** | **7.1 s** (11.9, 21.2) | 0.035 m | 14 (tracking RMSE unaffected) |
 
-The constant-injection heuristic recovers, but it pays for it all the time: the 5 % random particles drag the pose estimate off, and tracking error before the kidnap is 6× worse. Augmented MCL keeps tracking exactly as accurate as plain MCL. Its 7 failures are all **perceptual aliasing**: the filter re-converges, but onto a different maze corridor that looks the same as the true one (in several the error sits at 1.5 m, my sentinel value for "heading wrong"). The wrong hypothesis explains the scans well enough that `w_fast` recovers and injection stops. On the dev seeds 2000 particles recovered 19/20 instead of 18/20. Proper fixes are more particles while injecting, or to keep a slow trickle of injection until the cloud has been unimodal for a while.
+The constant-injection heuristic recovers, but it pays for it all the time: the 5 % random particles drag the pose estimate off, and tracking error before the kidnap is 6× worse. Augmented MCL keeps tracking exactly as accurate as plain MCL. Its 7 failures looked like **perceptual aliasing** (round 2 found that 2 of them were really a bug in my harness: the robot was put down inside a wall; see [round 2](#kidnapping-in-look-alike-corridors-multi-hypothesis-relocalisation)): the filter re-converges, but onto a different maze corridor that looks the same as the true one (in several the error sits at 1.5 m, my sentinel value for "heading wrong"). The wrong hypothesis explains the scans well enough that `w_fast` recovers and injection stops. On the dev seeds 2000 particles recovered 19/20 instead of 18/20. Proper fixes are more particles while injecting, or to keep a slow trickle of injection until the cloud has been unimodal for a while.
 
 ### What failed and how I fixed it (edge cases)
 
@@ -197,6 +197,107 @@ The constant-injection heuristic recovers, but it pays for it all the time: the 
 4. **The first pedestrian model was too forgiving to measure anything and too aggressive to be realistic.** With weak social forces (A = 2), people overlapped each other and ran into a standing robot, so every planner had about 3–8 contacts per episode at 12–24 people. I set the ped–ped and ped–robot repulsion to the same strength (A = 5, B = 0.3), so the robot is treated as one more pedestrian. I kept the oblivious variant as an explicit stress test instead of tuning it away.
 5. **The known-map particle filter drifted 0.8 m before any kidnapping.** On dev seeds, *plain* MCL had a pre-kidnap RMSE of up to 0.84 m against the perfect map. Two causes. (a) The motion-noise α for "rotation from translation" was 0.01. The robot's ±1 % wheel-radius bias turns it about 0.003 rad per step, but the particle spread was about 0.0005 rad per step, so the cloud could not follow the real heading drift. I raised it to 0.2. (b) The likelihood field measured distance to the obstacle *cell centre*, so a perfectly placed end-point on the wall face scored 0.1 m. It now measures distance to the cell *surface*. Together these brought the RMSE to about 0.035 m (median over the held-out seeds; plain MCL and augmented MCL are identical here). The original SLAM particle filter (`localization.py`) uses the same small α, which may be part of why it diverges. I have not re-run that benchmark, so this is untested.
 6. **The glass GIF first showed different timestamps in the two panels.** Extra frames were recorded at every collision, so the baseline panel ran ahead in time. Frames are now recorded on a fixed clock, with a "collided since last frame" flag.
+
+
+## Round 2: fixing the weak results
+
+Round 1 left two results I was not happy with: the crowd planner stopped freezing but was *slower* to the goal, and augmented MCL failed 7 of 50 kidnappings. Round 2 goes after both. Same scenarios, same held-out seeds (1000–1049), same metrics. New parameters were chosen on development seeds 0–19 (crowds) and 0–39 (kidnapping) only.
+
+### Crowds: faster to the goal, not just less frozen
+
+![crowd round 2](media/crowd_round2.gif)
+
+*Seed 1 (development), 24 pedestrians who react to the robot. Left: round-1 DWA with constant-velocity prediction. Right: ORCA. Both start at the same time; the subtitle shows simulated time and accumulated frozen time.*
+
+**Why round-1 `dwa_cv` was slow.** Mostly not because of the people. I drove the same hall with nobody in the way (`scripts/crowd_empty_hall.py`, dev seeds 0–4, one person parked against a wall, [`results/edge_cases/crowd_empty_hall.json`](results/edge_cases/crowd_empty_hall.json)): the round-1 DWA needed 29.5–31.3 s for the 10 m crossing, at a mean speed of 0.33 m/s out of 0.54 m/s, and **0.08 m/s over the last metre**. The tuned DWA needs 18.4–18.8 s and ORCA 18.1–18.7 s. Two problems in the DWA cost function:
+1. **The goal term punished overshooting.** The cost used the distance from the *end* of each 3 s rollout to a target point 1.5 m ahead on the path. A full-speed rollout ends beyond the target, so the robot never drove at full speed, and near the goal, where the target is the goal itself, it crawled.
+2. **The heading term flipped at the target.** It scored the heading error towards the target *from the rollout end*. A rollout that passes through the target and ends beyond it points away from it, so in the first fix attempt (progress cost only) straight rollouts still looked worse than arcs and the robot sometimes looped in front of the goal.
+
+**Tuned predictive DWA (`dwa_tuned`).** Same rollouts and the same constant-velocity people prediction, with: (a) a *progress* cost, the closest approach of the rollout to a target 3 m ahead on the path (overshooting is free); (b) heading error measured against the bearing of the target from the current pose; (c) a smaller people-proximity weight (0.15 → 0.1) and a time-to-collision gate of 0.5 s instead of 0.8 s. Everything else is unchanged.
+
+**ORCA (`orca`, `orca.py`).** Optimal reciprocal collision avoidance (van den Berg et al. 2009), re-implemented from the RVO2 formulation: for each tracked person, the velocity obstacle truncated at a 2.5 s horizon gives a half-plane of allowed robot velocities; a 2-D linear program (with the RVO2 fall-back for the infeasible case) picks the allowed velocity closest to the preferred one (towards a point 1.5 m ahead on the global path at full speed). A wall half-plane comes from the distance-field gradient. The robot takes 70 % of the avoidance (`responsibility = 0.7`) because people do yield, but only partly. The holonomic velocity is turned into `(v, ω)` by turning towards it and driving with its component along the current heading. Radius margin 0.1 m for tracking noise and turning lag.
+
+**Results** (50 held-out hall layouts per row, seeds 1000–1049, 90 s timeout, from [`results/edge_cases/crowd_round2.json`](results/edge_cases/crowd_round2.json)). The `static`, `dwa_static` and `dwa_cv` rows were re-run with unchanged code and reproduce the round-1 numbers exactly. "Min distance" is the closest surface-to-surface distance between the robot and any person in the episode, averaged over episodes (negative = contact).
+
+| People | Ped. | Planner | Reached | Episodes with contact | Contacts / ep (robot-fault) | Time to goal median / mean / p90 | Frozen time / ep | Min distance (mean) |
+|---|---|---|---|---|---|---|---|---|
+| react | 8 | static | 50/50 | 0 | 0 (0) | 27.8 / 28.8 / 34.2 s | 3.72 s | 0.186 m |
+| | | dwa_static | 50/50 | 0 | 0 (0) | 33.5 / 34.4 / 39.7 s | 6.14 s | 0.162 m |
+| | | dwa_cv (round 1) | 50/50 | 0 | 0 (0) | 36.7 / 37.1 / 44.8 s | 4.48 s | 0.223 m |
+| | | dwa_tuned | 50/50 | 0 | 0 (0) | 20.3 / 22.3 / 29.6 s | 0.11 s | 0.207 m |
+| | | **orca** | 50/50 | 0 | 0 (0) | **19.9 / 20.1 / 21.3 s** | 0.26 s | 0.237 m |
+| react | 16 | static | 50/50 | 1 | 0.02 (0) | 36.7 / 37.4 / 45.0 s | 9.05 s | 0.104 m |
+| | | dwa_static | 50/50 | 0 | 0 (0) | 36.9 / 38.8 / 47.9 s | 7.69 s | 0.119 m |
+| | | dwa_cv (round 1) | 50/50 | 0 | 0 (0) | 40.7 / 42.0 / 54.4 s | 3.25 s | 0.153 m |
+| | | dwa_tuned | 50/50 | 0 | 0 (0) | 25.2 / 26.9 / 34.5 s | 0.25 s | 0.159 m |
+| | | **orca** | 50/50 | 0 | 0 (0) | **21.5 / 21.7 / 23.9 s** | 0.64 s | 0.166 m |
+| react | 24 | static | 50/50 | 1 | 0.02 (0) | 45.2 / 46.3 / 56.2 s | 14.22 s | 0.088 m |
+| | | dwa_static | 50/50 | 0 | 0 (0) | 42.1 / 42.6 / 52.4 s | 9.00 s | 0.101 m |
+| | | dwa_cv (round 1) | 49/50 | 1 | 0.02 (0.02) | 48.4 / 48.6 / 64.7 s | 3.17 s | 0.113 m |
+| | | dwa_tuned | 50/50 | 1 | 0.02 (0) | 26.2 / 28.8 / 39.3 s | 0.37 s | 0.111 m |
+| | | **orca** | 50/50 | 0 | 0 (0) | **23.4 / 24.5 / 28.2 s** | 1.33 s | 0.117 m |
+| react | 32 | static | 50/50 | 7 | 0.18 (0) | 58.4 / 60.1 / 75.4 s | 24.89 s | 0.055 m |
+| | | dwa_static | 50/50 | 3 | 0.06 (0) | 48.9 / 49.7 / 59.7 s | 12.17 s | 0.066 m |
+| | | dwa_cv (round 1) | 48/50 | 5 | 0.10 (0.08) | 56.9 / 57.3 / 75.8 s | 3.72 s | 0.078 m |
+| | | dwa_tuned | 50/50 | 6 | 0.14 (0.08) | 33.6 / 33.9 / 46.7 s | 0.55 s | 0.076 m |
+| | | **orca** | 50/50 | 4 | 0.10 (0.02) | **27.9 / 28.1 / 33.2 s** | 2.38 s | 0.088 m |
+| **oblivious** | 16 | static | 50/50 | 50 | 7.14 (0.56) | 42.0 / 42.2 / 50.4 s | 11.98 s | −0.377 m |
+| | | dwa_static | 45/50 | 50 | 8.06 (0.36) | 50.3 / 54.6 / 76.2 s | 6.70 s | −0.350 m |
+| | | dwa_cv (round 1) | 48/50 | 47 | 4.74 (1.20) | 51.9 / 53.5 / 76.5 s | 3.49 s | −0.235 m |
+| | | dwa_tuned | 49/50 | 46 | 3.40 (0.94) | 32.3 / 34.6 / 49.7 s | 0.42 s | −0.216 m |
+| | | **orca** | **50/50** | 46 | **2.94 (0.08)** | **26.1 / 27.8 / 36.9 s** | 2.41 s | −0.242 m |
+
+**What this shows:**
+* **The robot is now much faster to the goal.** ORCA's median time to goal is 19.9–27.9 s against 33.5–48.9 s for the DWA baseline (`dwa_static`) and 36.7–56.9 s for round-1 `dwa_cv`: 41–44 % faster than the DWA baseline at every density, and the p90 shrinks even more (33.2 s vs 59.7 s at 32 people). It reached the goal in all 250 episodes, including the oblivious crowd.
+* **Collisions did not go up, with one honest exception.** At 8–24 cooperative people ORCA had no contact at all. At 32 people it had contacts in 4/50 episodes (0.10 per episode, 0.02 robot-fault) against 3/50 (0.06, 0 robot-fault) for `dwa_static`: one more episode with a contact, and fewer than the stock stack (7/50) and round-1 `dwa_cv` (5/50). With oblivious people it has the fewest contacts of all planners (2.94 per episode vs 7.14–8.06 for the baselines), and almost none are its fault (0.08 vs 0.36–1.20).
+* **Tuned DWA is also fast, but less safe at the top density.** `dwa_tuned` is 31–39 % faster than `dwa_static` and freezes least of all (0.1–0.6 s), but at 32 people it had contacts in 6/50 episodes (0.14/episode, 0.08 robot-fault), more than `dwa_static` (3/50). The lower time-to-collision gate is the likely cause. So the tuned DWA does **not** meet the "no more collisions" bar at 32 people; ORCA is the recommended planner.
+* Freezing: ORCA freezes a little more than the tuned DWA (up to 2.4 s at 32 people), because the linear program legitimately returns near-zero velocity when every escape is blocked. It is still at least 5× less than `dwa_static` at every cooperative density (2.8× less with oblivious people).
+* Why the gap is this large: the people here cooperate (they treat the robot like another pedestrian), so a robot that drives a steady, predictable velocity gets out of the way *and* lets people adjust. ORCA's half-planes change the velocity only as much as needed. The DWA samples arcs with constant `(v, ω)` over 3 s and scores them with hand-tuned weights; it keeps over-reacting.
+
+### Kidnapping in look-alike corridors: multi-hypothesis relocalisation
+
+![kidnap round 2](media/kidnap_round2.gif)
+
+*Dev seed 15, both filters kidnapped at t = 20 s to the same place. Left: augmented MCL re-converges onto a corridor that looks like the true one and stays there, confidently wrong (error in the subtitle). Right: multi-hypothesis relocalisation keeps several pose modes alive, only commits after driving 2 m with one unambiguous, well-fitting mode, and finds the true pose.*
+
+**First, a bug in my own round-1 harness.** Looking at the 7 round-1 failures one by one, two of them (seeds 1027 and 1030) are not perceptual aliasing at all. The kidnap target was a random maze-cell centre, and some generated mazes contain solid blocks, so the robot was put down *inside a wall*. Every plan from there fails, the robot spins in place forever, and no localiser can recover. Across the 50 held-out seeds this happened in 4 episodes (1005, 1006, 1027, 1030; the scans from inside the block happened to be informative enough in two of them). Round 1 described all 7 failures as aliasing; that was wrong for 2 of them. Kidnap targets and driving goals are now only drawn where the robot fits (`free_targets=True`). I report both harnesses: **"round-1 harness"** is the exact round-1 setup (same seeds, reproduces 43/50 for augmented MCL), **"fixed harness"** is the same seeds with the target bug fixed.
+
+**Fix: `MultiHypothesisMCL`** (`kidnap.py`). Tracking is identical to augmented MCL. When the short-term likelihood `w_fast` drops below 0.6 × `w_slow`, the filter switches into relocalisation mode:
+1. **Frozen reference.** It keeps `w_ref`, the long-term average from *before* the drop. Augmented MCL keeps adapting `w_slow`, so after ~100 updates a look-alike corridor that explains the scans only moderately well becomes the new normal and injection stops. Here random particles keep coming at a rate of `max(2 %, 1 − w_fast / w_ref)` until the scans fit as well as they did before the kidnap.
+2. **3× particles** (3000) while relocalising, back to 1000 after.
+3. **Several hypotheses.** Particles are clustered into pose modes (greedy binning, 0.5 m × 45°). The reported estimate is the heaviest mode, not the weighted mean of a multimodal cloud (which lies between corridors, inside a wall).
+4. **Commit rule.** It goes back to tracking only after one mode holds ≥ 90 % of the weight *and* that mode alone explains the scan at ≥ 85 % of `w_ref`, continuously for 2 m of driving. Driving on is what separates look-alike corridors: one of them reaches a junction or a dead end that the other does not have.
+
+Note that this is *passive* disambiguation: the kidnap scenario steers with the true pose (only the localiser is under test), so the robot does not choose where to drive to tell hypotheses apart. It simply refuses to commit until its normal driving has done so.
+
+"Wrong convergence" = at the end of the episode the filter *claims* to be localised (≥ 80 % of the particle weight within 0.5 m / 0.3 rad of its estimate; for the multi-hypothesis filter additionally not in relocalisation mode) while the error is > 1 m. "Confidently wrong > 5 s" counts episodes in which the filter claimed to be localised while > 1 m off for more than 5 s in total after the kidnap.
+
+**Results** (50 held-out mazes, seeds 1000–1049, 1000 particles; [`results/edge_cases/kidnap_round2.json`](results/edge_cases/kidnap_round2.json) and [`kidnap_round2_round1harness.json`](results/edge_cases/kidnap_round2_round1harness.json)):
+
+| Harness | Method | Recovered | Recovery time median (mean, p90) | Wrong convergence at end | Confidently wrong > 5 s | Localised at end | Pre-kidnap RMSE (median) |
+|---|---|---|---|---|---|---|---|
+| round-1 | Standard MCL | 0/50 | never | 45 | 50 | 0/50 | 0.035 m |
+| | MCL + 5 % random | 35/50 | 21.2 s (21.3, 49.9) | 15 | 40 | 35/50 | 0.212 m |
+| | Augmented MCL (round 1) | 43/50 | 7.1 s (11.9, 21.2) | 2 | 18 | 46/50 | 0.035 m |
+| | **Multi-hypothesis** | **48/50** | **2.5 s** (3.6, 7.7) | **1** | **1** | 48/50 | 0.035 m |
+| fixed | Standard MCL | 0/50 | never | 46 | 50 | 0/50 | 0.035 m |
+| | MCL + 5 % random | 36/50 | 21.4 s (22.6, 50.5) | 14 | 41 | 36/50 | 0.209 m |
+| | Augmented MCL (round 1) | 46/50 | 6.8 s (11.7, 21.6) | 0 | 15 | 48/50 | 0.035 m |
+| | **Multi-hypothesis** | **50/50** | **2.8 s** (3.8, 7.1) | **0** | **0** | **50/50** | 0.035 m |
+
+* **Of the 7 round-1 failures, the multi-hypothesis filter recovers 5.** The other 2 are the robot-inside-a-wall trials, which nothing can recover; on the round-1 harness its only two failures are exactly those (1027, 1030). With the harness fixed it recovers **50/50**.
+* **No more confidently-wrong filters.** Augmented MCL spent more than 5 s claiming a wrong pose in 15 of 50 (fixed harness) episodes, typically the look-alike corridor right after re-convergence, even where it eventually recovered. The multi-hypothesis filter did so in 0 (mean 0.08 s per episode, the moments right after the kidnap before the drop is detected).
+* **Faster, too.** Median recovery time drops from 6.8 s to 2.8 s (fixed harness). Reporting the heaviest mode instead of the cloud mean means the estimate is right as soon as the correct mode is the heaviest, long before the cloud is unimodal.
+* **Tracking is unchanged:** same pre-kidnap RMSE (0.035 m) and the same 15 episodes (fixed harness) with some injection before the kidnap, because tracking mode *is* augmented MCL. Cost: 20 % more wall-clock time per episode (mean 10.2 s vs 8.5 s for 80 s of simulated time, fixed harness, 2 workers on a shared machine) from the extra particles and clustering while relocalising.
+
+### What failed and how I fixed it (round 2)
+
+1. **Tuning the DWA weights did not help, because the weights were not the problem.** My first round-2 attempt was the obvious one: a shorter prediction horizon for people (1.5 s and 2 s instead of 3 s), a sharper proximity cost, lower `w_ttc`, higher `w_speed`. On dev seeds 0–19 none of these made `dwa_cv` reliably faster, and the 1.5 s horizon made it *slower*. Logging the robot's speed in an empty hall showed why: the DWA never reached full speed and crawled into the goal even with nobody around. That was the overshoot penalty in the goal term (see above). Fixing the cost function, not the weights, is what made the difference; the weight changes on top (`w_ped` 0.1, TTC gate 0.5 s) were then worth a few more seconds.
+2. **The progress cost alone made the robot loop in front of the goal.** With the closest-approach goal term, rollouts that pass *through* the target were still scored on the heading from their end point back to the target, which is about 180° off. The heading error is now measured against the target's bearing from the current pose.
+3. **The socially-aware cost (more clearance in front of a walking person than behind) did not help.** I implemented it (`DWA.social_front`, an anisotropic personal-space term). With 0.3 m extra frontal clearance it changed the dev-seed time to goal within noise in both directions and did not reduce contacts, so it is off in `dwa_tuned`. It may matter for comfort, which this benchmark does not measure.
+4. **ORCA needs the right share of responsibility.** With pedestrians that only partly yield, `responsibility = 1.0` (a plain velocity obstacle, robot does everything) and a 4 s horizon were both slower and had more contacts on the 32-people dev runs than 0.7 / 2.5 s. 0.5 (textbook reciprocity) was similar to 0.7; I kept 0.7 because people here are not ORCA agents.
+5. **Not fixed: tuned DWA at 32 people.** The tuned DWA has more contact episodes than `dwa_static` at the highest density (6/50 vs 3/50). I did not find a DWA setting that is both as fast and as safe there; ORCA is.
+6. **The "aliasing" failures were partly my harness.** My first multi-hypothesis version still failed 3 of 40 dev episodes ([dev log](results/edge_cases/dev/kidnap_dev_seeds0-39_round1harness.log)). Printing the true pose showed the robot spinning on the spot for 40 s: it had been kidnapped into a solid block of the maze. Kidnap targets and goals are now checked against the costmap. With that fix the same filter recovered 40/40 dev episodes ([log](results/edge_cases/dev/kidnap_dev_seeds0-39_fixed.log)), and I report both harnesses on the held-out seeds so the comparison with round 1 stays exact.
 
 
 ## What failed and how I fixed it (base stack)
@@ -225,7 +326,7 @@ These are real bugs from the development log, found on development seeds 0–19.
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest -q                                   # 26 tests, ~15 s
+pytest -q                                   # 39 tests, ~50 s
 python scripts/make_gif.py --seed 7 --surprise --out media/demo.gif
 python scripts/evaluate.py --n 50 --localization truth --out results/truth
 python scripts/evaluate.py --n 50 --localization truth --surprise --out results/truth_surprise
@@ -237,6 +338,25 @@ python scripts/eval_edge_cases.py kidnap --n 50    # ~4 min
 python scripts/make_edge_gifs.py glass --seed 1
 python scripts/make_edge_gifs.py crowd --seed 1
 python scripts/make_edge_gifs.py kidnap --seed 1
+# round 2
+python scripts/eval_edge_cases.py crowd --n 50 --name crowd_round2         # ~5 min, 5 planners
+python scripts/eval_edge_cases.py kidnap --n 50 --name kidnap_round2       # ~13 min, 4 methods
+python scripts/eval_edge_cases.py kidnap --n 50 --harness round1 --name kidnap_round2_round1harness
+python scripts/crowd_empty_hall.py
+python scripts/make_edge_gifs.py crowd --seed 1 --round2
+python scripts/make_edge_gifs.py kidnap --seed 15 --round2 --t-to 60
+```
+
+### Live 3-D viewer
+
+`scripts/view.py` simulates one episode (a few seconds) and then plays it back in real time in MuJoCo's interactive viewer (`mujoco.viewer.launch_passive`), with the path, goal, glass detections or particles drawn into the scene. Orbit, pan and zoom with the mouse. On macOS the passive viewer must be started with `mjpython`, which ships with the `mujoco` package (`.venv/bin/mjpython`); on Linux use `python`.
+
+```bash
+mjpython scripts/view.py                                    # crowd, 24 people, ORCA
+mjpython scripts/view.py crowd --planner dwa_cv --peds 32   # compare with round 1
+mjpython scripts/view.py crowd --oblivious --loop           # people ignore the robot, replay forever
+mjpython scripts/view.py glass --method glass_aware --seed 3
+mjpython scripts/view.py kidnap --method multi_hypothesis --seed 15
 ```
 
 Each evaluation writes a per-episode CSV and a JSON summary to `results/`.
@@ -248,18 +368,20 @@ src/amr/        world.py  robot.py  lidar.py  mapping.py  planning.py
                 control.py  localization.py  sim.py  render.py  grid.py
                 mj_scene.py  mj_render.py        MuJoCo scene, ray-cast lidar/sonar, rendering
                 glass.py  crowd.py  kidnap.py    the three edge cases
+                orca.py                          ORCA half-planes + 2-D linear program (round 2)
 scripts/        evaluate.py  make_gif.py  eval_edge_cases.py  make_edge_gifs.py
+                view.py (live MuJoCo viewer)  crowd_empty_hall.py
 tests/          unit tests + end-to-end episode tests
 results/        CSV + JSON from the benchmark runs quoted above
-media/          demo GIF, a still frame, and the three MuJoCo edge-case GIFs
+media/          demo GIF, a still frame, the three MuJoCo edge-case GIFs and two round-2 GIFs
 ```
 
 ## Next steps
 * Frontier-based exploration for full map coverage, not only goal-directed driving.
 * Use the crowd DWA as the local controller in the maze too, so it reasons about obstacles itself, not only about the global path.
-* Crowds: make `dwa_cv` as fast as `dwa_static` while keeping its low freezing time (uncertainty-aware predictions, or interaction-aware prediction instead of constant velocity).
+* Crowds: ORCA with kinematic constraints built in (e.g. NH-ORCA for differential drive) instead of the turn-towards conversion; interaction-aware pedestrian prediction; a comfort metric (frontal intrusions) to evaluate the social cost properly.
 * Glass: replace the binary specular cone with an intensity model, and detect glass from lidar intensity peaks.
-* Kidnapping: handle perceptual aliasing (more particles while injecting, or require a unimodal cloud before injection stops).
+* Kidnapping: *active* disambiguation (drive towards the feature that best separates the surviving hypotheses) once navigation uses the estimated pose instead of the true one.
 * Hybrid A\* with a kinematic motion primitive set (useful for car-like robots).
 * Loop closure: scan matching plus a pose graph, or a Rao-Blackwellised particle filter.
 * Port the pipeline to ROS 2 / Gazebo nodes with the same interfaces.
